@@ -4,7 +4,7 @@
 
 Built for **HackTheFashion Global'26** (**Fashion for Everyone** Track) using the **Clothsy AI Virtual Try-On API**.
 
-**Live app:** (deployment link coming soon)
+**Live app:** https://cutbefore.vercel.app
 
 ## The Problem
 Across Ghana, West Africa, and bespoke tailoring hubs worldwide, outfits for weddings, traditional engagements, naming ceremonies, and graduations are custom-sewn from expensive yards of Kente, Ankara, batik, or lace. Clients bring a fabric bundle and an inspiration photo to a neighborhood tailor — and once the scissors cut the cloth, **there is no undo**. Diaspora clients ordering outfits from Accra tailors also have no way to attend in-person fittings.
