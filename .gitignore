@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.clothsy_key
+.vercel/
+*.tsbuildinfo
