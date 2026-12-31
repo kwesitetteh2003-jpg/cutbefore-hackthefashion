@@ -4,7 +4,9 @@
 
 Built for **HackTheFashion Global'26** (**Fashion for Everyone** Track) using the **Clothsy AI Virtual Try-On API**.
 
-**Live app:** https://cutbefore.vercel.app
+**Live app:** https://cutbefore.vercel.app  
+**Demo Video:** [Watch the demo](https://youtu.be/rO-JiZmLYIE)  
+**Devpost:** https://devpost.com/software/cutbefore
 
 ## The Problem
 Across Ghana, West Africa, and bespoke tailoring hubs worldwide, outfits for weddings, traditional engagements, naming ceremonies, and graduations are custom-sewn from expensive yards of Kente, Ankara, batik, or lace. Clients bring a fabric bundle and an inspiration photo to a neighborhood tailor — and once the scissors cut the cloth, **there is no undo**. Diaspora clients ordering outfits from Accra tailors also have no way to attend in-person fittings.
@@ -39,6 +41,10 @@ npm run dev
 ## AI Tools Disclosure
 - **Core Product AI:** Clothsy AI Virtual Try-On API (`POST /images`, `POST /tryons`, `GET /tryons/{id}`) for virtual garment fitting.
 - **Development Assistance:** AI coding and image-generation tools were used during development for code scaffolding, unit test authoring, and generating the synthetic studio sample assets used in Interactive Demo Mode. All architecture decisions, API integration logic, testing, and UX polish were reviewed and verified by the author.
+
+## Known Limitations
+
+- **Two-piece ensembles:** Clothsy AI's single-pass virtual try-on occasionally renders one garment piece of a two-piece outfit (such as a Kaba & Slit) more prominently than the other. One-piece silhouettes (dresses, kaftans, jumpsuits) or separate top/bottom uploads give the most consistent fit.
 
 ## Created by
 
