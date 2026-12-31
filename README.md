@@ -14,7 +14,8 @@ Across Ghana, West Africa, and bespoke tailoring hubs worldwide, outfits for wed
 ## What CutBefore Does
 1. **One-Upload Client Photo & Adult Consent Gate:** Uploads the client's photo once via Clothsy `POST /images` (**0 credits**) and reuses the returned `img_...` ID for 24 hours across multiple styles. Client-side Canvas auto-resizes photos to `<= 1600 px` and `< 4 MB` JPEG/PNG. Explicit 18+ consent is enforced on both UI and server.
 2. **Accra Bespoke Lookbook + Custom Tailor Reference Upload:** Preview authentic Ghanaian silhouettes (*Osu Structured Kaba & Slit*, *Asante Royal Kente Dress*, *Accra Embroidered Linen Kaftan*, *Cape Coast Batik Jumpsuit*) or upload any custom reference garment with a descriptive Clothsy `title` (`<= 120` chars) to optimize placement accuracy.
-3. **Credit-Protected Clothsy AI Engine:** Server-side `server/clothsy.ts` wraps `POST /images`, `POST /tryons` (with deterministic SHA-256 `Idempotency-Key` headers so retries never double-charge), and `GET /tryons/{id}` polling with `RATE_LIMITED` / `failed` credit-refund handling and an in-memory result cache.
+3. **Two-Pass Try-On for Two-Piece Ensembles:** Clothsy AI recommends one garment per image for placement accuracy. Two-piece lookbook outfits (*Osu Structured Kaba & Slit*) automatically run a sequential two-pass flow — Pass 1 fits the cropped top (*Kaba peplum blouse*) onto the client photo, and Pass 2 fits the cropped bottom (*Midi slit skirt*) onto Pass 1's output — with live per-pass UI progress, distinct deterministic `Idempotency-Key` headers, Pass 1 reuse on retry, and full credit-refund handling.
+4. **Credit-Protected Clothsy AI Engine:** Server-side `server/clothsy.ts` wraps `POST /images`, `POST /tryons` (with deterministic SHA-256 `Idempotency-Key` headers so retries never double-charge), and `GET /tryons/{id}` polling with `RATE_LIMITED` / `failed` credit-refund handling and an in-memory result cache.
 4. **Interactive Before/After Slider & Shortlist Pinboard:** Mouse, touch, and keyboard-accessible split slider + side-by-side view, clearly labelled as AI-generated previews, with a 4-look shortlist strip.
 5. **Pre-Cut Tailor Approval Slip (Cut-Sheet):** Generates a printable Cut-Sheet and a one-tap **WhatsApp Sign-Off** message with fabric yardage, measurements, and tailoring notes before cutting.
 
@@ -42,9 +43,9 @@ npm run dev
 - **Core Product AI:** Clothsy AI Virtual Try-On API (`POST /images`, `POST /tryons`, `GET /tryons/{id}`) for virtual garment fitting.
 - **Development Assistance:** AI coding and image-generation tools were used during development for code scaffolding, unit test authoring, and generating the synthetic studio sample assets used in Interactive Demo Mode. All architecture decisions, API integration logic, testing, and UX polish were reviewed and verified by the author.
 
-## Known Limitations
+## Two-Piece Ensemble Engineering
 
-- **Two-piece ensembles:** Clothsy AI's single-pass virtual try-on occasionally renders one garment piece of a two-piece outfit (such as a Kaba & Slit) more prominently than the other. One-piece silhouettes (dresses, kaftans, jumpsuits) or separate top/bottom uploads give the most consistent fit.
+- **Solved with Two-Pass Try-On:** Earlier single-pass Clothsy AI runs on two-piece outfits (*Osu Structured Kaba & Slit*) occasionally fitted only the blouse or only the skirt, because Clothsy's API places one garment per image best. CutBefore now splits two-piece lookbook sets into separate top and bottom garment assets and runs a two-pass try-on (Pass 1: blouse on client photo; Pass 2: skirt on Pass 1's result), verified live on production with both pieces fitted. For custom two-piece uploads, uploading the top and bottom separately yields the same consistency. Note that on wide-stance trouser photos, Pass 2's lower drape closely tracks the client's leg stance.
 
 ## Created by
 

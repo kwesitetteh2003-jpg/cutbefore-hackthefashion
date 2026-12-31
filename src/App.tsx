@@ -23,6 +23,7 @@ import {
   type ApiModeStatus,
   type TryOnResult,
 } from "./lib/api";
+import { runTwoPassTryOn, type TwoPassProgress } from "./lib/twoPass";
 import { BeforeAfterSlider } from "./components/BeforeAfterSlider";
 import { CutSheetModal, type CutSheetItem } from "./components/CutSheetModal";
 
@@ -38,6 +39,7 @@ interface FittedLook {
   mode: "live" | "demo";
   cached?: boolean;
   creditsCharged: number;
+  twoPass?: boolean;
 }
 
 export default function App() {
@@ -66,6 +68,8 @@ export default function App() {
   // Try-on lifecycle state
   const [stage, setStage] = useState<"idle" | "uploading" | "submitting" | "polling" | "done" | "error">("idle");
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [twoPassProgress, setTwoPassProgress] = useState<TwoPassProgress | null>(null);
+  const [pass1Cache, setPass1Cache] = useState<Record<string, TryOnResult>>({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeLook, setActiveLook] = useState<FittedLook | null>(null);
   const [shortlist, setShortlist] = useState<FittedLook[]>([]);
@@ -173,60 +177,129 @@ export default function App() {
         setPersonImageId(uploaded.id);
       }
 
-      // Step 2: Upload garment image if custom or if live mode requires uploaded local studio image
-      let activeGarmentId: string | undefined;
-      let garmentSlug: string | undefined;
+      // Step 2 & 3: Two-pass flow for two-piece lookbook ensembles, single-pass otherwise
+      const isTwoPieceLookbook = garmentTab === "lookbook" && Boolean(selectedStyle.twoPiece);
+
+      let finalResult: TryOnResult;
+      let totalCreditsCharged = 0;
+      let allCached = false;
       let title: string;
 
-      if (garmentTab === "custom" && customGarmentUrl) {
-        activeGarmentId = customGarmentImageId || undefined;
-        if (!activeGarmentId) {
-          const uploadedG = await uploadImage(customGarmentUrl, customGarmentFilename);
-          activeGarmentId = uploadedG.id;
-          setCustomGarmentImageId(uploadedG.id);
-        }
-        title = customGarmentTitle.trim() || "Custom bespoke tailored garment";
-      } else {
-        garmentSlug = selectedStyle.slug;
+      if (isTwoPieceLookbook && selectedStyle.twoPiece) {
         title = selectedStyle.clothsyTitle;
+        const { top, bottom } = selectedStyle.twoPiece;
+        let topGarmentId: string | undefined;
+        let bottomGarmentId: string | undefined;
+
         if (apiStatus?.mode === "live") {
-          const existingId = lookbookGarmentIds[selectedStyle.slug];
-          if (existingId) {
-            activeGarmentId = existingId;
+          const topKey = `${selectedStyle.slug}:top`;
+          const bottomKey = `${selectedStyle.slug}:bottom`;
+
+          if (lookbookGarmentIds[topKey]) {
+            topGarmentId = lookbookGarmentIds[topKey];
           } else {
-            const gDataUrl = await fetchLocalAssetAsDataUrl(selectedStyle.imageUrl);
-            const uploadedG = await uploadImage(gDataUrl, `${selectedStyle.slug}.jpg`);
-            activeGarmentId = uploadedG.id;
-            setLookbookGarmentIds((prev) => ({ ...prev, [selectedStyle.slug]: uploadedG.id }));
+            const topDataUrl = await fetchLocalAssetAsDataUrl(top.imageUrl);
+            const uploadedTop = await uploadImage(topDataUrl, `${selectedStyle.slug}-top.jpg`);
+            topGarmentId = uploadedTop.id;
+            setLookbookGarmentIds((prev) => ({ ...prev, [topKey]: uploadedTop.id }));
+          }
+
+          if (lookbookGarmentIds[bottomKey]) {
+            bottomGarmentId = lookbookGarmentIds[bottomKey];
+          } else {
+            const botDataUrl = await fetchLocalAssetAsDataUrl(bottom.imageUrl);
+            const uploadedBot = await uploadImage(botDataUrl, `${selectedStyle.slug}-bottom.jpg`);
+            bottomGarmentId = uploadedBot.id;
+            setLookbookGarmentIds((prev) => ({ ...prev, [bottomKey]: uploadedBot.id }));
           }
         }
-      }
 
-      // Step 3: Create idempotent Clothsy try-on job
-      setStage("submitting");
-      const started = await startTryOn({
-        personImageId: activePersonId,
-        garmentImageId: activeGarmentId,
-        garmentSlug,
-        title,
-        consent: true,
-      });
-
-      let finalResult: TryOnResult = started;
-      if (started.status === "pending") {
-        setStage("polling");
-        finalResult = await pollTryOnUntilDone(started.id, started.idempotencyKey, setElapsedSec);
-      }
-
-      if (finalResult.status === "failed" || !finalResult.resultUrl) {
-        throw new Error(
-          finalResult.message ||
-            "Clothsy could not finish this try-on. Your credit was automatically refunded.",
+        const twoPassRes = await runTwoPassTryOn(
+          {
+            personImageId: activePersonId,
+            topGarmentImageId: topGarmentId,
+            bottomGarmentImageId: bottomGarmentId,
+            garmentSlug: selectedStyle.slug,
+            top,
+            bottom,
+            consent: true,
+            cachedPass1: pass1Cache[currentCacheKey] ?? null,
+          },
+          {
+            startTryOn,
+            pollTryOnUntilDone,
+            onProgress: (p) => {
+              setTwoPassProgress(p);
+              setStage(p.stage);
+              setElapsedSec(p.elapsedSec);
+            },
+            onPass1Complete: (p1) => {
+              setPass1Cache((prev) => ({ ...prev, [currentCacheKey]: p1 }));
+            },
+          },
         );
+
+        finalResult = twoPassRes.finalResult;
+        totalCreditsCharged = twoPassRes.totalCreditsCharged;
+        allCached = twoPassRes.allCached;
+      } else {
+        setTwoPassProgress(null);
+        let activeGarmentId: string | undefined;
+        let garmentSlug: string | undefined;
+
+        if (garmentTab === "custom" && customGarmentUrl) {
+          activeGarmentId = customGarmentImageId || undefined;
+          if (!activeGarmentId) {
+            const uploadedG = await uploadImage(customGarmentUrl, customGarmentFilename);
+            activeGarmentId = uploadedG.id;
+            setCustomGarmentImageId(uploadedG.id);
+          }
+          title = customGarmentTitle.trim() || "Custom bespoke tailored garment";
+        } else {
+          garmentSlug = selectedStyle.slug;
+          title = selectedStyle.clothsyTitle;
+          if (apiStatus?.mode === "live") {
+            const existingId = lookbookGarmentIds[selectedStyle.slug];
+            if (existingId) {
+              activeGarmentId = existingId;
+            } else {
+              const gDataUrl = await fetchLocalAssetAsDataUrl(selectedStyle.imageUrl);
+              const uploadedG = await uploadImage(gDataUrl, `${selectedStyle.slug}.jpg`);
+              activeGarmentId = uploadedG.id;
+              setLookbookGarmentIds((prev) => ({ ...prev, [selectedStyle.slug]: uploadedG.id }));
+            }
+          }
+        }
+
+        // Step 3: Create idempotent Clothsy try-on job
+        setStage("submitting");
+        const started = await startTryOn({
+          personImageId: activePersonId,
+          garmentImageId: activeGarmentId,
+          garmentSlug,
+          title,
+          consent: true,
+        });
+
+        finalResult = started;
+        if (started.status === "pending") {
+          setStage("polling");
+          finalResult = await pollTryOnUntilDone(started.id, started.idempotencyKey, setElapsedSec);
+        }
+
+        if (finalResult.status === "failed" || !finalResult.resultUrl) {
+          throw new Error(
+            finalResult.message ||
+              "Clothsy could not finish this try-on. Your credit was automatically refunded.",
+          );
+        }
+
+        totalCreditsCharged = finalResult.cached ? 0 : finalResult.creditsCharged;
+        allCached = Boolean(finalResult.cached);
       }
 
-      if (!finalResult.cached && finalResult.creditsCharged > 0) {
-        setCreditsUsed((c) => c + finalResult.creditsCharged);
+      if (totalCreditsCharged > 0) {
+        setCreditsUsed((c) => c + totalCreditsCharged);
       }
 
       const fitted: FittedLook = {
@@ -240,16 +313,19 @@ export default function App() {
             ? "Match reference neckline, sleeve volume, and waist shaping shown in approved preview."
             : selectedStyle.cutNotes,
         beforeUrl: clientPreviewUrl,
-        afterUrl: finalResult.resultUrl,
+        afterUrl: finalResult.resultUrl!,
         mode: finalResult.mode,
-        cached: finalResult.cached,
-        creditsCharged: finalResult.creditsCharged,
+        cached: allCached,
+        creditsCharged: totalCreditsCharged,
+        twoPass: isTwoPieceLookbook,
       };
 
       setFittedCache((prev) => ({ ...prev, [currentCacheKey]: fitted }));
       setActiveLook(fitted);
+      setTwoPassProgress(null);
       setStage("done");
     } catch (err) {
+      setTwoPassProgress(null);
       setStage("error");
       setErrorMsg(err instanceof Error ? err.message : "Virtual fitting failed.");
     }
@@ -463,6 +539,11 @@ export default function App() {
                             alt={style.name}
                             className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
                           />
+                          {style.twoPiece && (
+                            <span className="absolute left-2 top-2 rounded-full bg-[#171412]/80 px-2 py-0.5 text-[10px] font-semibold text-[#E5B85B] backdrop-blur-xs">
+                              2-Pass
+                            </span>
+                          )}
                           {active && (
                             <span className="absolute right-2 top-2 rounded-full bg-[#171412] px-2 py-0.5 text-[10px] font-semibold text-[#FAF7F2]">
                               Selected
@@ -539,16 +620,30 @@ export default function App() {
                 {isBusy ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    {stage === "uploading" && "Uploading photo (0 credits)..."}
-                    {stage === "submitting" && "Starting idempotent fitting..."}
-                    {stage === "polling" && `Tailoring preview (${elapsedSec}s)...`}
+                    {stage === "uploading" && "Uploading photos (0 credits)..."}
+                    {stage === "submitting" &&
+                      (twoPassProgress
+                        ? `Pass ${twoPassProgress.pass}/2: Starting ${twoPassProgress.partLabel}...`
+                        : "Starting idempotent fitting...")}
+                    {stage === "polling" &&
+                      (twoPassProgress
+                        ? `Pass ${twoPassProgress.pass}/2: Fitting ${twoPassProgress.partLabel} (${elapsedSec}s)...`
+                        : `Tailoring preview (${elapsedSec}s)...`)}
                   </>
                 ) : (
                   <>
                     <Sparkles className="h-4 w-4 text-[#E5B85B]" />
                     Preview Before Cutting
                     <span className="ml-1 rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-medium">
-                      {cachedSelectedLook ? "Cached · 0 credits" : apiStatus?.mode === "live" ? "1 credit" : "Demo"}
+                      {cachedSelectedLook
+                        ? "Cached · 0 credits"
+                        : garmentTab === "lookbook" && selectedStyle.twoPiece
+                          ? apiStatus?.mode === "live"
+                            ? "2 credits · 2-pass"
+                            : "Demo · 2-pass"
+                          : apiStatus?.mode === "live"
+                            ? "1 credit"
+                            : "Demo"}
                     </span>
                   </>
                 )}
@@ -581,10 +676,34 @@ export default function App() {
                     Draping {garmentTab === "custom" ? "your custom style" : selectedStyle.name}
                   </h3>
                   <p className="mt-1.5 max-w-md text-sm text-[#5F564C]">
-                    {apiStatus?.mode === "live"
-                      ? "Clothsy AI is fitting the garment to your photo via our server-side idempotent job. Most fittings finish in under 30 seconds."
-                      : "Running simulated Clothsy async workflow (POST /images → POST /tryons → GET /tryons/{id}) in Interactive Demo Mode."}
+                    {twoPassProgress
+                      ? `Two-pass ensemble fitting: Pass ${twoPassProgress.pass} of 2 (${twoPassProgress.partLabel}) so both the top and bottom pieces drape accurately.`
+                      : apiStatus?.mode === "live"
+                        ? "Clothsy AI is fitting the garment to your photo via our server-side idempotent job. Most fittings finish in under 30 seconds."
+                        : "Running simulated Clothsy async workflow (POST /images → POST /tryons → GET /tryons/{id}) in Interactive Demo Mode."}
                   </p>
+                  {garmentTab === "lookbook" && selectedStyle.twoPiece && (
+                    <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
+                          twoPassProgress?.pass === 2
+                            ? "border-[#1E6B4B]/30 bg-[#1E6B4B]/10 text-[#1E6B4B]"
+                            : "border-[#B87D1E]/40 bg-[#B87D1E]/10 text-[#8C5E12]"
+                        }`}
+                      >
+                        {twoPassProgress?.pass === 2 ? "✓" : "1."} Pass 1: {selectedStyle.twoPiece.top.label}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
+                          twoPassProgress?.pass === 2
+                            ? "border-[#B87D1E]/40 bg-[#B87D1E]/10 text-[#8C5E12]"
+                            : "border-[#E5DCCD] bg-[#FAF7F2] text-[#8C7B6B]"
+                        }`}
+                      >
+                        2. Pass 2: {selectedStyle.twoPiece.bottom.label}
+                      </span>
+                    </div>
+                  )}
                   <div className="mt-6 flex flex-wrap justify-center gap-2 text-xs">
                     <span className="rounded-full bg-[#1E6B4B]/10 px-3 py-1 font-medium text-[#1E6B4B]">
                       ✓ Consent verified
@@ -603,14 +722,22 @@ export default function App() {
                     styleName={activeLook.styleName}
                     mode={activeLook.mode}
                     cached={activeLook.cached}
+                    twoPass={activeLook.twoPass}
                   />
 
                   {/* Tailoring Spec Card + Actions */}
                   <div className="flex flex-col justify-between gap-4 rounded-xl border border-[#ECE4D7] bg-[#FAF7F2] p-4 sm:flex-row sm:items-center">
                     <div>
-                      <h3 className="font-editorial text-xl font-semibold text-[#171412]">
-                        {activeLook.styleName}
-                      </h3>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-editorial text-xl font-semibold text-[#171412]">
+                          {activeLook.styleName}
+                        </h3>
+                        {activeLook.twoPass && (
+                          <span className="rounded-full border border-[#B87D1E]/35 bg-[#B87D1E]/10 px-2 py-0.5 text-[11px] font-medium text-[#8C5E12]">
+                            Two-pass fit (top + bottom)
+                          </span>
+                        )}
+                      </div>
                       <p className="mt-0.5 text-xs text-[#5F564C]">
                         {activeLook.fabric} · <strong>{activeLook.yardage}</strong> · Est.{" "}
                         {activeLook.tailorEstimateGhs}

@@ -7,6 +7,7 @@ interface BeforeAfterSliderProps {
   styleName: string;
   mode: "live" | "demo";
   cached?: boolean;
+  twoPass?: boolean;
 }
 
 export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
@@ -15,6 +16,7 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
   styleName,
   mode,
   cached,
+  twoPass,
 }) => {
   const [position, setPosition] = useState(52);
   const [viewMode, setViewMode] = useState<"slider" | "side">("slider");
@@ -68,6 +70,11 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
           ) : (
             <span className="inline-flex items-center rounded-full border border-[#1E6B4B]/30 bg-[#1E6B4B]/10 px-2.5 py-1 text-xs font-medium text-[#1E6B4B]">
               Live Clothsy AI
+            </span>
+          )}
+          {twoPass && (
+            <span className="inline-flex items-center rounded-full border border-[#B87D1E]/35 bg-[#B87D1E]/10 px-2.5 py-1 text-xs font-medium text-[#8C5E12]">
+              2-Pass Ensemble Fit
             </span>
           )}
           {cached && (
@@ -173,7 +180,7 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
               className="aspect-[3/4] w-full object-cover"
             />
             <figcaption className="border-t border-[#E5DCCD] bg-white px-3 py-2 text-xs font-medium text-[#171412]">
-              Fitted: {styleName}
+              Fitted: {styleName}{twoPass ? " (2-Pass Ensemble)" : ""}
             </figcaption>
           </figure>
         </div>

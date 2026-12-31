@@ -1,3 +1,9 @@
+export interface TwoPiecePart {
+  label: string;
+  imageUrl: string;
+  clothsyTitle: string; // <= 120 chars, single-garment title for Clothsy placement accuracy
+}
+
 export interface BespokeStyle {
   slug: string;
   name: string;
@@ -11,6 +17,10 @@ export interface BespokeStyle {
   tailorEstimateGhs: string;
   occasions: string[];
   cutNotes: string;
+  twoPiece?: {
+    top: TwoPiecePart;
+    bottom: TwoPiecePart;
+  };
 }
 
 export const SAMPLE_CLIENT = {
@@ -34,6 +44,18 @@ export const BESPOKE_STYLES: BespokeStyle[] = [
     tailorEstimateGhs: "GHS 350 – 550",
     occasions: ["Traditional Engagement", "Wedding Guest", "Thanksgiving"],
     cutNotes: "Structured boned peplum waist, crisp sweetheart neckline, high-waisted pencil slit skirt.",
+    twoPiece: {
+      top: {
+        label: "Kaba peplum blouse",
+        imageUrl: "/studio/garment-kaba-top.jpg",
+        clothsyTitle: "Sleeveless Ghanaian indigo and ochre Ankara structured peplum kaba blouse with mandarin collar",
+      },
+      bottom: {
+        label: "Midi slit skirt",
+        imageUrl: "/studio/garment-kaba-bottom.jpg",
+        clothsyTitle: "High-waisted Ghanaian indigo and ochre Ankara wax-print midi pencil slit skirt",
+      },
+    },
   },
   {
     slug: "asante-royal-kente",
