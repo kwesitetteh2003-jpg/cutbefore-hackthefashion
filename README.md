@@ -40,5 +40,9 @@ npm run dev
 - **Core Product AI:** Clothsy AI Virtual Try-On API (`POST /images`, `POST /tryons`, `GET /tryons/{id}`) for virtual garment fitting.
 - **Development Assistance:** AI coding and image-generation tools were used during development for code scaffolding, unit test authoring, and generating the synthetic studio sample assets used in Interactive Demo Mode. All architecture decisions, API integration logic, testing, and UX polish were reviewed and verified by the author.
 
+## Created by
+
+**Rufus Worlanyo Gagakuma** — web developer and IT student at Ghana Communication Technology University (GCTU) in Accra, Ghana, and founder of [Trade Jotter](https://tradejotter.app), a trading journal for MetaTrader 5. Rufus designed and built CutBefore as a solo entrant, focusing on practical tools for real people in Ghana and beyond.
+
 ## License
 MIT License — see [LICENSE](./LICENSE).
