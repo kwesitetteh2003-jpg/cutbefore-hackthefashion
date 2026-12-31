@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Check, Copy, Printer, Scissors, X } from "lucide-react";
 
 export interface CutSheetItem {
@@ -41,8 +41,27 @@ export const CutSheetModal: React.FC<CutSheetModalProps> = ({ item, clientName, 
     `Status: Client approved AI fitting preview before cutting cloth.`,
   ].join("\n");
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(whatsappSummary);
+    try {
+      await navigator.clipboard.writeText(whatsappSummary);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = whatsappSummary;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 2400);
   };
@@ -50,6 +69,7 @@ export const CutSheetModal: React.FC<CutSheetModalProps> = ({ item, clientName, 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="cutsheet-title"

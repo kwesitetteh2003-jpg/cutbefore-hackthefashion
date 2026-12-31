@@ -60,6 +60,8 @@ export default function App() {
   const [customGarmentFilename, setCustomGarmentFilename] = useState("custom-style.jpg");
   const [customGarmentTitle, setCustomGarmentTitle] = useState("");
   const [customGarmentImageId, setCustomGarmentImageId] = useState<string | null>(null);
+  const [lookbookGarmentIds, setLookbookGarmentIds] = useState<Record<string, string>>({});
+  const [fittedCache, setFittedCache] = useState<Record<string, FittedLook>>({});
 
   // Try-on lifecycle state
   const [stage, setStage] = useState<"idle" | "uploading" | "submitting" | "polling" | "done" | "error">("idle");
@@ -133,6 +135,12 @@ export default function App() {
     setErrorMsg(null);
   };
 
+  const currentCacheKey =
+    garmentTab === "custom"
+      ? `${clientPreviewUrl}::custom::${customGarmentUrl ?? ""}::${customGarmentTitle.trim().toLowerCase()}`
+      : `${clientPreviewUrl}::lookbook::${selectedStyle.slug}`;
+  const cachedSelectedLook = fittedCache[currentCacheKey] ?? null;
+
   const handleRunTryOn = async () => {
     setErrorMsg(null);
 
@@ -143,6 +151,12 @@ export default function App() {
 
     if (garmentTab === "custom" && !customGarmentUrl) {
       setErrorMsg("Upload a tailor reference garment photo or switch to the Accra Lookbook.");
+      return;
+    }
+
+    if (cachedSelectedLook) {
+      setActiveLook({ ...cachedSelectedLook, cached: true, creditsCharged: 0 });
+      setStage("done");
       return;
     }
 
@@ -176,9 +190,15 @@ export default function App() {
         garmentSlug = selectedStyle.slug;
         title = selectedStyle.clothsyTitle;
         if (apiStatus?.mode === "live") {
-          const gDataUrl = await fetchLocalAssetAsDataUrl(selectedStyle.imageUrl);
-          const uploadedG = await uploadImage(gDataUrl, `${selectedStyle.slug}.jpg`);
-          activeGarmentId = uploadedG.id;
+          const existingId = lookbookGarmentIds[selectedStyle.slug];
+          if (existingId) {
+            activeGarmentId = existingId;
+          } else {
+            const gDataUrl = await fetchLocalAssetAsDataUrl(selectedStyle.imageUrl);
+            const uploadedG = await uploadImage(gDataUrl, `${selectedStyle.slug}.jpg`);
+            activeGarmentId = uploadedG.id;
+            setLookbookGarmentIds((prev) => ({ ...prev, [selectedStyle.slug]: uploadedG.id }));
+          }
         }
       }
 
@@ -226,6 +246,7 @@ export default function App() {
         creditsCharged: finalResult.creditsCharged,
       };
 
+      setFittedCache((prev) => ({ ...prev, [currentCacheKey]: fitted }));
       setActiveLook(fitted);
       setStage("done");
     } catch (err) {
@@ -527,7 +548,7 @@ export default function App() {
                     <Sparkles className="h-4 w-4 text-[#E5B85B]" />
                     Preview Before Cutting
                     <span className="ml-1 rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-medium">
-                      {apiStatus?.mode === "live" ? "1 credit" : "Demo"}
+                      {cachedSelectedLook ? "Cached · 0 credits" : apiStatus?.mode === "live" ? "1 credit" : "Demo"}
                     </span>
                   </>
                 )}
@@ -635,7 +656,7 @@ export default function App() {
                       className="h-full w-full object-cover"
                     />
                     <span className="absolute bottom-2.5 left-2.5 right-2.5 rounded-lg bg-[#171412]/80 px-2.5 py-1.5 text-center text-[11px] font-medium text-[#FAF7F2] backdrop-blur-xs">
-                      Ready to fit: {selectedStyle.name}
+                      Ready to fit: {garmentTab === "custom" ? (customGarmentTitle.trim() || "Custom Style") : selectedStyle.name}
                     </span>
                   </div>
 
@@ -656,12 +677,12 @@ export default function App() {
                     <div className="pt-1">
                       <button
                         type="button"
-                        disabled={isBusy || !adultConsent}
+                        disabled={isBusy || !adultConsent || (garmentTab === "custom" && !customGarmentUrl)}
                         onClick={handleRunTryOn}
                         className="inline-flex items-center gap-2 rounded-xl bg-[#171412] px-5 py-3 text-sm font-semibold text-[#FAF7F2] shadow-sm transition hover:bg-[#2C2621] disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <Sparkles className="h-4 w-4 text-[#E5B85B]" />
-                        Preview {selectedStyle.name}
+                        Preview {garmentTab === "custom" ? (customGarmentTitle.trim() || "Custom Style") : selectedStyle.name}
                       </button>
                     </div>
                     <ul className="space-y-2 text-xs text-[#5F564C]">
